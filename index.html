@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>量化积木 · 批量策略回测</title>
+<meta name="description" content="批量生成量化策略，回测结果以积木呈现：悬停速览、点击看K线买卖点。">
+<link rel="stylesheet" href="assets/theme.css">
+<style>
+/* ---------- 量化积木补充样式 ---------- */
+/* 生成台（居中） */
+.gen-deck{max-width:880px;margin:0 auto 14px;padding:12px 16px 14px;border:1px solid var(--line);border-radius:16px;
+  background:linear-gradient(160deg,rgba(16,24,46,.92),rgba(8,12,24,.94));box-shadow:0 10px 28px rgba(0,0,0,.3)}
+.gd-head{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:9px}
+.gd-head b{font-size:11px;letter-spacing:1.4px;color:var(--text)}
+.gd-head span{font-size:8.5px;color:var(--dim);letter-spacing:.4px}
+.gd-main{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.bk-lab{font-size:9px;letter-spacing:1px;color:var(--dim)}
+.bk-inp{width:92px;padding:6px 9px;border-radius:9px;border:1px solid var(--line);background:rgba(0,0,0,.35);
+  color:var(--text);font-family:var(--num);font-size:12px;letter-spacing:1px;outline:none;text-align:center}
+.bk-inp:focus{border-color:rgba(0,229,255,.45);box-shadow:0 0 0 2px rgba(0,229,255,.12)}
+.bk-inp.warn{border-color:rgba(255,59,92,.6)}
+.bk-note{font-size:8.5px;color:var(--dim);letter-spacing:.4px}
+.bk-gen{padding:8px 20px;border-radius:10px;font-size:11px;font-weight:700;letter-spacing:1px;
+  color:#04121a;background:linear-gradient(120deg,var(--cyan),#7af5ff 55%,var(--violet));
+  box-shadow:0 6px 20px rgba(0,229,255,.28);transition:.2s}
+.bk-gen:active{transform:scale(.97)}
+.bk-gen:disabled{opacity:.55;box-shadow:none}
+.gd-opt{padding:8px 13px;border-radius:10px;font-size:10px;letter-spacing:.6px;color:var(--text2);
+  border:1px solid var(--line);background:rgba(255,255,255,.03);transition:.18s}
+.gd-opt:hover{color:var(--text);border-color:rgba(0,229,255,.35)}
+.gd-opt.on{color:#04121a;border-color:transparent;background:linear-gradient(120deg,var(--gold),#ffe9a8)}
+/* 参数设定 */
+.pp-panel[hidden]{display:none}
+.pp-panel{margin-top:11px;padding-top:11px;border-top:1px dashed var(--line)}
+.pp-grid{display:flex;flex-wrap:wrap;gap:9px 12px;align-items:flex-end;justify-content:center}
+.pp-item{display:flex;flex-direction:column;gap:3px}
+.pp-item label{font-size:8px;letter-spacing:.5px;color:var(--dim)}
+.pp-item .bk-inp{width:74px}
+.pp-sel{width:118px;text-align:left;font-family:inherit;font-size:10px;letter-spacing:.4px}
+.pp-item .pp-sel{width:118px}
+.pp-params{display:flex;flex-wrap:wrap;gap:9px 12px}
+.pp-rr{font-family:var(--num);font-size:12px;color:var(--gold);padding:6px 0}
+.pp-acts{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin-top:11px}
+.pp-btn{padding:6px 12px;border-radius:9px;font-size:9.5px;letter-spacing:.6px;color:var(--text2);
+  border:1px solid var(--line);background:rgba(255,255,255,.03);transition:.18s}
+.pp-btn:hover{color:var(--text);border-color:rgba(255,255,255,.22)}
+.pp-btn.ok{color:#04121a;border-color:transparent;font-weight:700;
+  background:linear-gradient(120deg,var(--cyan),#7af5ff 60%,var(--violet));box-shadow:0 5px 16px rgba(0,229,255,.22)}
+/* 今日分时（模拟跳动） */
+.trend-card{padding-bottom:6px}
+.trend-body{padding:7px 10px 0}
+.tr-meta{display:flex;align-items:baseline;gap:7px;font-family:var(--num)}
+.tr-meta b{font-size:17px;font-weight:700;color:var(--text)}
+.tr-meta b.up{color:var(--up)}.tr-meta b.dn{color:var(--down)}
+.tr-meta b.flip{animation:priceFlip .45s ease}
+@keyframes priceFlip{0%{transform:scale(1.12);filter:brightness(1.45)}100%{transform:none;filter:none}}
+.tr-meta span{font-size:9px;color:var(--dim)}
+.th-trend3{height:152px;width:100%}
+/* 信号日志流 */
+.log-card{padding-bottom:8px}
+.lg-body{height:232px;overflow-y:auto;padding:6px 9px 4px;display:flex;flex-direction:column;gap:2px;
+  font-family:var(--num);font-size:9px;line-height:1.85;color:var(--text2);scrollbar-width:none}
+.lg-body::-webkit-scrollbar{display:none}
+.lg{display:flex;gap:6px;align-items:baseline;animation:lgIn .25s ease both}
+.lg i{font-style:normal;color:#3c4d6b;flex:none;font-size:8px}
+.lg b{flex:none;font-weight:700;font-size:7.5px;padding:0 4px;border-radius:4px;background:var(--dim);color:#04121a}
+.lg span{color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lg.ok b{background:var(--down)}.lg.ok span{color:var(--down)}
+.lg.warn b{background:var(--amber)}
+.lg.hot b{background:var(--up);color:#fff}.lg.hot span{color:var(--up)}
+.lg.ai b{background:var(--pink);color:#fff}
+.lg.up span{color:var(--up)}.lg.dn span{color:var(--down)}
+@keyframes lgIn{from{opacity:0;transform:translateX(-4px)}}
+/* 矩阵占满左列（机会总结已移到右侧），S/A/B 三列并排 */
+.fz-wrap{display:block;margin-bottom:12px}
+.fz-wrap .feed-zone{margin:0}
+.fz-body{grid-template-columns:repeat(3,minmax(0,1fr))}
+.fz-body .fz-lane.c{grid-column:auto}
+.fz-body .fz-lane.c .fz-stack{display:flex}
+.fz-stack{height:clamp(140px,20vh,260px)}
+@media(max-width:1000px){.fz-wrap .opp-card{position:static}}
+.fz-blk{width:26px;height:26px;border-radius:7px;font-size:8.5px;cursor:pointer}
+.fz-blk.s{outline:1px solid rgba(255,215,106,.75);box-shadow:inset 0 -3px 0 rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.5),0 0 12px rgba(255,215,106,.45)}
+.fz-blk.cur{transform:translateY(-3px) scale(1.14);outline:1px solid #fff}
+.fz-blk.up{--h:352}.fz-blk.dn{--h:158}
+.fz-card.up{--h:352}.fz-card.dn{--h:158}
+.fz-card.cur{outline:1px solid rgba(255,255,255,.7);box-shadow:0 0 0 1px rgba(255,255,255,.28),0 10px 22px rgba(0,0,0,.5)}
+.fz-card .fz-top em{font-style:normal;margin-left:auto;font-family:var(--num);font-size:9px;font-weight:700}
+.fz-card .fz-top em.up{color:#ffd2da}.fz-card .fz-top em.dn{color:#c6ffe9}
+/* 参数完整显示：不截断 */
+.fz-card .fz-p{display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal;word-break:break-word}
+.fz-card .fz-top b{white-space:normal}
+.brick-tip{position:fixed;z-index:9000;pointer-events:none;min-width:180px;max-width:260px;opacity:0;
+  transform:translate(-50%,-120%);transition:opacity .15s;padding:9px 11px;border-radius:11px;
+  border:1px solid rgba(0,229,255,.32);background:rgba(6,12,24,.96);backdrop-filter:blur(8px);
+  box-shadow:0 14px 40px rgba(0,0,0,.6),0 0 24px rgba(0,229,255,.16)}
+.brick-tip.on{opacity:1}
+.brick-tip h4{font-size:11px;letter-spacing:.6px;color:var(--text);margin-bottom:4px}
+.brick-tip h4 i{font-style:normal;font-family:var(--num);font-size:9px;color:var(--cyan);margin-right:5px}
+.brick-tip p{font-size:9px;line-height:1.7;color:var(--text2)}
+.brick-tip .bt-row{display:flex;justify-content:space-between;gap:10px;font-size:9px;color:var(--dim);margin-top:3px}
+.brick-tip .bt-row b{font-family:var(--num);color:var(--text)}
+.brick-tip .bt-row b.up{color:var(--up)}.brick-tip .bt-row b.dn{color:var(--down)}
+.th-kpis b.up{color:var(--up)}.th-kpis b.dn{color:var(--down)}
+.th-events .ev{flex:none;display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:9px;
+  font-size:8.5px;color:var(--text2);border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.02);white-space:nowrap}
+.th-events .ev b{font-size:7.5px;padding:0 4px;border-radius:4px;color:#04121a;background:var(--gold)}
+.th-events .ev.sell b{background:var(--cyan);color:#04121a}
+.opp-ranks .rk{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:8px;background:rgba(255,255,255,.03);cursor:pointer}
+.opp-ranks .rk i{font-style:normal;font-family:var(--num);font-size:9px;color:var(--dim);width:14px}
+.opp-ranks .rk span{font-size:9.5px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opp-ranks .rk b{margin-left:auto;font-family:var(--num);font-size:10px}
+.opp-ranks .rk b.up{color:var(--up)}.opp-ranks .rk b.dn{color:var(--down)}
+/* 机会总结轮换时的轻微翻新动画 */
+.zone-opp.flip .opp-meta b,.zone-opp.flip .opp-verdict,.zone-opp.flip .opp-ranks{animation:oppIn .5s ease}
+.zone-opp.flip .opp-ring .opp-core{animation:oppIn .5s ease}
+@keyframes oppIn{from{opacity:.2;transform:translateY(4px)}to{opacity:1;transform:none}}
+.bk-legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;font-size:8.5px;color:var(--dim)}
+.bk-legend span{display:inline-flex;align-items:center;gap:4px}
+.bk-legend i{width:9px;height:9px;border-radius:3px;display:inline-block;background:var(--up)}
+.bk-legend i.g{background:var(--down)}.bk-legend i.s{background:var(--gold)}.bk-legend i.b{background:#4a5b7d}
+.bk-legend i.w{width:16px;background:linear-gradient(90deg,#ff3b5c,#ffd76a,#1fd6a2,#00e5ff,#8a5bff)}
+/* 详情弹窗 */
+.detail-box{max-width:560px}
+.dt-chart{height:260px;width:100%;margin-top:6px}
+.dt-params{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.dt-params span{font-size:8.5px;padding:2px 7px;border-radius:6px;border:1px solid var(--line);color:var(--text2);background:rgba(255,255,255,.02)}
+.dt-list{max-height:150px;overflow-y:auto;display:flex;flex-direction:column;gap:3px;margin-top:8px}
+.dt-row{display:flex;align-items:center;gap:8px;padding:4px 7px;border-radius:8px;
+  background:rgba(255,255,255,.03);font-size:9px;color:var(--text2);white-space:nowrap}
+.dt-row b{font-size:7.5px;padding:1px 4px;border-radius:4px;background:var(--gold);color:#04121a}
+.dt-row.sell b{background:var(--cyan)}
+.dt-row i{margin-left:auto;font-style:normal;font-family:var(--num)}
+.dt-row i.up{color:var(--up)}.dt-row i.dn{color:var(--down)}
+.dt-row u{margin-left:auto;text-decoration:none;font-size:8px;color:var(--dim);font-family:var(--num)}
+.dt-hint{font-size:8.5px;color:var(--dim);margin:2px 0 0;letter-spacing:.3px}
+.dt-tune{margin-top:8px;padding:5px 10px;border-radius:8px;font-size:9px;letter-spacing:.5px;color:var(--gold);
+  border:1px solid rgba(255,215,106,.4);background:rgba(255,215,106,.08)}
+.dt-tune:hover{background:rgba(255,215,106,.16)}
+
+/* ---------- 全屏自适应网格（参考「豆包量化分析3.0狙击手」，尺寸全部动态） ---------- */
+html,body{height:100%}
+body{overflow:hidden}
+.shell{
+  width:100%;max-width:none;height:100vh;height:100dvh;margin:0;padding:1px;box-sizing:border-box;
+  display:grid;gap:1px;background:#000;z-index:2;
+  grid-template-columns:minmax(0,1fr) clamp(220px,24vw,340px);
+  grid-template-rows:clamp(40px,5.5vh,56px) minmax(0,25fr) minmax(0,33fr) minmax(0,25fr);
+  grid-template-areas:"top top" "tick opp" "strat stream" "kline kline";
+}
+.topbar{grid-area:top;position:static;margin:0;height:100%;padding:0 14px;border:1px solid var(--line);
+  background:linear-gradient(90deg,rgba(10,16,30,.96),rgba(6,10,20,.96));border-radius:0}
+/* 左下：策略区（生成台 + 矩阵，内部滚动） */
+.zone-strat{grid-area:strat;min-width:0;min-height:0;display:flex;flex-direction:column;padding:0 3px 3px 0}
+.strat-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;
+  display:flex;flex-direction:column;gap:10px;scrollbar-width:thin;
+  scrollbar-color:rgba(0,229,255,.2) transparent}
+.strat-scroll::-webkit-scrollbar{width:5px}
+.strat-scroll::-webkit-scrollbar-thumb{background:rgba(0,229,255,.18);border-radius:3px}
+.strat-scroll .gen-deck{width:100%;max-width:920px;margin:0 auto;flex:none}
+.strat-scroll .fz-wrap{margin:0;flex:none}
+.strat-scroll .fz-wrap .opp-card{top:0}
+/* 底部通栏：K线回测（图表吃满剩余宽度，数据/结论/控制收进右侧自适应窄栏） */
+.zone-kline{grid-area:kline;min-width:0;min-height:0;overflow:hidden;padding:0 12px 8px;
+  display:flex;flex-direction:column}
+.zone-kline .th-top{flex:none;margin:6px 0 5px;align-items:center}
+.zone-kline .th-title p{display:none}
+.zone-kline .th-stage{flex:1;min-height:0;padding:8px 9px;display:flex;gap:8px;overflow:hidden}
+.zone-kline .th-main{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;gap:4px}
+.zone-kline .chart-stage{flex:1 1 auto;width:auto;height:auto;min-width:0;min-height:0}
+.zone-kline .th-side{flex:none;width:clamp(118px,16%,220px);min-height:0;display:flex;flex-direction:column;gap:5px;overflow:hidden}
+.zone-kline .th-kpis{grid-template-columns:1fr 1fr;gap:3px 6px;margin-bottom:0}
+.zone-kline .th-kpis b{font-size:clamp(11px,1.6vh,15px);line-height:1.3}
+.zone-kline .th-kpis span{font-size:8px}
+.zone-kline .th-narr{display:block;flex:1;min-height:0;margin:0;overflow-y:auto;
+  scrollbar-width:thin;scrollbar-color:rgba(0,229,255,.2) transparent}
+.zone-kline .th-narr-tag{display:inline-block;margin:0 0 3px}
+.zone-kline .th-narr p{font-size:9.5px;line-height:1.66}
+.zone-kline .th-ctl{margin-top:0;padding-top:0;border-top:none;gap:5px}
+.zone-kline .th-btn{font-size:9px;padding:4px 7px}
+.zone-kline .th-progbar{margin-top:0}
+.zone-kline .th-events{flex:none;margin-top:0;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+  max-height:none;padding-bottom:0;scrollbar-width:none}
+.zone-kline .note{display:none}
+/* 左上：今日分时 */
+.zone-tick{grid-area:tick;display:flex;flex-direction:column;min-height:0}
+.zone-tick .trend-body{flex:1;min-height:0;display:flex;flex-direction:column;padding:7px 10px 8px}
+.zone-tick .th-trend3{flex:1;height:auto;min-height:90px}
+/* 右上：机会总结 */
+.zone-opp{grid-area:opp;min-height:0;overflow-y:auto;scrollbar-width:thin;
+  scrollbar-color:rgba(0,229,255,.2) transparent}
+.zone-opp::-webkit-scrollbar{width:5px}
+.zone-opp::-webkit-scrollbar-thumb{background:rgba(0,229,255,.18);border-radius:3px}
+/* 右侧：日志流（占满本行，行高由 fr 决定） */
+.zone-stream{grid-area:stream;display:flex;flex-direction:column;min-height:0;padding-bottom:0}
+.zone-stream .lg-body{height:auto;flex:1;min-height:0}
+@media(max-width:1000px){
+  body{overflow:auto}
+  .shell{height:auto;min-height:100vh;grid-template-columns:1fr;grid-template-rows:auto;
+    grid-template-areas:"top" "tick" "opp" "strat" "kline" "stream"}
+  .zone-opp{overflow:visible}
+  .zone-strat{height:auto}
+  .strat-scroll{overflow:visible;flex:none}
+  .zone-kline{height:auto}
+  .zone-kline .th-stage{flex-direction:column}
+  .zone-kline .chart-stage{flex:none;height:clamp(220px,32vh,340px)}
+  .zone-kline .th-side{width:auto;flex:none}
+  .zone-kline .th-narr{flex:none;overflow:visible}
+  .zone-kline .th-events{max-height:none}
+  .zone-tick .th-trend3{flex:none;height:152px}
+  .zone-stream .lg-body{height:232px;flex:none}
+  .fz-wrap{grid-template-columns:1fr}
+}
+@media(max-width:900px){.bk-inp{width:76px}.gd-main{gap:6px}.gd-opt{padding:7px 10px}.pp-item .pp-sel{width:100px}}
+</style>
+</head>
+<body>
+<div id="boot">
+  <div class="boot-box">
+    <div class="boot-title"><em>量化积木</em></div>
+    <div class="boot-bar"><i id="bootBar"></i></div>
+    <div class="boot-txt" id="bootTxt">初始化积木引擎…</div>
+    <div class="boot-line"></div>
+  </div>
+</div>
+
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="1.6" stroke-linecap="round">
+          <rect x="3.5" y="13" width="5" height="7" rx="1.2"/><rect x="9.5" y="8.5" width="5" height="11.5" rx="1.2"/>
+          <rect x="15.5" y="4" width="5" height="16" rx="1.2" stroke="#ff2fd6" stroke-width="1.8"/>
+        </svg>
+      </div>
+      <div>
+        <h1><em>量化积木</em></h1>
+        <p>STRATEGY BRICKS</p>
+      </div>
+    </div>
+    <div class="top-meta">
+      <div class="stamp" id="stamp">准备载入行情…</div>
+      <div class="live"><i class="dot off" id="liveDot"></i><span id="liveText">STANDBY</span></div>
+    </div>
+    <button class="icon-btn" id="btnRefresh" aria-label="刷新行情">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 10-2.3 6.3"/><path d="M20 5v6h-6"/></svg>
+    </button>
+  </header>
+
+  <aside class="panel-card trend-card zone-tick">
+    <div class="pc-head"><i class="dot"></i>今日分时<span class="live">● 模拟跳动</span></div>
+    <div class="trend-body">
+      <div class="tr-meta"><b id="trPrice">--</b><span id="trChg">--</span></div>
+      <div id="thTrend" class="th-trend3"></div>
+    </div>
+  </aside>
+
+  <aside class="panel-card opp-card zone-opp" id="oppCard">
+    <div class="pc-head"><i class="dot"></i>机会总结<span class="live">● 悬停速览</span></div>
+    <div class="opp-body">
+      <div class="opp-top">
+        <div class="opp-ring" id="oppRing">
+          <div class="opp-core" id="oppCore"><b id="oppGrade">--</b><span>积木等级</span></div>
+        </div>
+        <div class="opp-meta">
+          <div><span>策略评分</span><b id="oppScore">--</b><i id="oppDelta">待生成</i></div>
+          <div><span>累计收益</span><b id="oppTemp">--</b></div>
+          <div><span>策略类型</span><b id="oppMain">--</b></div>
+          <div><span>积木编号</span><b id="oppAt">--</b></div>
+        </div>
+      </div>
+      <div class="opp-spark" id="oppSpark"></div>
+      <p class="opp-verdict" id="oppVerdict">正在等待第一批积木生成…</p>
+      <div class="opp-ranks" id="oppRanks"></div>
+    </div>
+  </aside>
+
+  <section class="zone-strat">
+    <div class="strat-scroll">
+    <section class="gen-deck" id="genDeck">
+      <div class="gd-head"><b>策略生成台</b><span id="bkNote">默认 30 个 · 可自定义 5–120</span></div>
+      <div class="gd-main">
+        <span class="bk-lab">标的</span>
+        <input class="bk-inp" id="bkCode" value="600519" maxlength="6" inputmode="numeric" aria-label="股票代码">
+        <span class="bk-lab">数量</span>
+        <input class="bk-inp" id="bkCount" value="30" maxlength="3" inputmode="numeric" aria-label="生成数量">
+        <button class="bk-gen" id="bkGen">⚡ 一键生成积木</button>
+        <button class="gd-opt" id="ppToggle">⚙ 参数设定</button>
+      </div>
+
+      <div class="pp-panel" id="ppPanel" hidden>
+        <div class="pp-grid">
+          <div class="pp-item"><label>策略类型</label><select class="bk-inp pp-sel" id="ppTpl" aria-label="策略类型"></select></div>
+          <div class="pp-params" id="ppParams"></div>
+          <div class="pp-item"><label>止损 %</label><input class="bk-inp" id="ppSl" type="number" step="0.1" min="0.5" max="20" value="3"></div>
+          <div class="pp-item"><label>止盈 %</label><input class="bk-inp" id="ppTp" type="number" step="0.1" min="1" max="60" value="9"></div>
+          <div class="pp-item"><label>赔率</label><b class="pp-rr" id="ppRr">R = 3.00</b></div>
+        </div>
+        <div class="pp-acts">
+          <button class="pp-btn" data-pre="steady">🛡 稳健</button>
+          <button class="pp-btn" data-pre="balance">⚖ 平衡</button>
+          <button class="pp-btn" data-pre="aggressive">🔥 激进</button>
+          <button class="pp-btn" id="ppRandom">🎲 随机参数</button>
+          <button class="pp-btn ok" id="ppApply">✓ 按此参数回测并加入</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="fz-wrap">
+      <section class="feed-zone" id="feedZone">
+        <div class="fz-head">
+          <div class="fz-title"><i class="fz-pulse"></i><b>策略积木矩阵</b><span id="fzFeedState">本地批量回测</span></div>
+          <div class="fz-counts">
+            <span class="fz-c a"><b id="fzA">0</b>S</span>
+            <span class="fz-c b"><b id="fzB">0</b>A</span>
+            <span class="fz-c c"><b id="fzC">0</b>B</span>
+          </div>
+          <div class="fz-btns">
+            <button class="fz-btn primary" id="feedAgain">再开一批</button>
+            <button class="fz-btn" id="feedClear">清空积木</button>
+          </div>
+        </div>
+        <div class="fz-body" id="fzBody">
+          <div class="fz-lane a">
+            <div class="fz-lane-h"><b>S</b><span>核心积木</span><em id="fzLnS">0 块</em></div>
+            <div class="fz-stack" id="fzStackS"></div>
+          </div>
+          <div class="fz-lane b">
+            <div class="fz-lane-h"><b>A</b><span>优选积木</span><em id="fzLnA">0 块</em></div>
+            <div class="fz-stack" id="fzStackA"></div>
+          </div>
+          <div class="fz-lane c">
+            <div class="fz-lane-h"><b>B</b><span>观察积木</span><em id="fzLnB">0 块</em></div>
+            <div class="fz-stack" id="fzStackB"></div>
+          </div>
+        </div>
+        <div class="fz-pool-wrap">
+          <div class="fz-pool-h"><b>积木池</b><span id="fzPoolN">0 块</span>
+            <div class="fz-speed" id="fzSpeed" title="调整积木出现速度"><i>节奏</i>
+              <button class="seg on" data-sp="1">1×</button>
+              <button class="seg" data-sp="2">2×</button>
+              <button class="seg" data-sp="4">4×</button>
+            </div>
+            <em>悬停速览 · 点击看回测详情与买卖点</em></div>
+          <div class="fz-pool" id="fzPool"></div>
+          <div class="bk-legend">
+            <span><i class="w"></i>颜色 = 策略类型</span><span><i class="s"></i>S 级金边</span><span><i class="b"></i>大小 = |收益|</span><span><i class="g"></i>共 3 列</span>
+          </div>
+        </div>
+      </section>
+    </div>
+    </div><!-- /strat-scroll -->
+  </section>
+
+  <main class="zone-kline" id="viewTheater">
+      <div class="th-top">
+        <div class="th-title">
+          <h2>K线回测</h2>
+          <p id="thSub">选中任意积木，回放它在日线上的买卖点</p>
+        </div>
+        <span class="th-ai-tag" id="thAiTag">本地回测</span>
+      </div>
+      <div class="th-stage">
+        <div class="th-main">
+          <div id="thChart" class="chart-stage"><div class="k-load">K线载入中…</div></div>
+          <div class="th-events" id="thEvents"></div>
+        </div>
+        <div class="th-side">
+          <div class="th-kpis" id="thKpis">
+            <div><b id="thRet">--</b><span>累计收益</span></div>
+            <div><b id="thWin">--</b><span>胜率</span></div>
+            <div><b id="thDD">--</b><span>最大回撤</span></div>
+            <div><b id="thTrade">--</b><span>交易次数</span></div>
+          </div>
+          <div class="th-narr">
+            <span class="th-narr-tag">回测结论</span>
+            <p id="thNarrText">批量生成后，点一块积木看它的买卖点与回测结论。</p>
+          </div>
+          <div class="th-ctl">
+            <button class="th-btn" id="thPlay">▶ 回放</button>
+            <button class="th-btn ghost" id="thReplay">重播</button>
+            <div class="th-speed" id="thSpeed">
+              <button class="seg on" data-sp="1">1×</button>
+              <button class="seg" data-sp="2">2×</button>
+              <button class="seg" data-sp="3">3×</button>
+            </div>
+            <span class="th-prog" id="thProg">0%</span>
+          </div>
+          <div class="th-progbar"><i id="thProgBar"></i></div>
+        </div>
+      </div>
+      <p class="note">策略由本地随机参数批量孵化，信号按日线收盘计算，止损/止盈按当根最高最低触发；行情为公开接口或模拟数据，仅用于演示，不构成投资建议。</p>
+    </main>
+
+  <aside class="panel-card log-card zone-stream">
+    <div class="pc-head"><i class="dot"></i>信号日志流<span class="live g" id="logState">STREAM</span></div>
+    <div class="lg-body" id="termBody"></div>
+  </aside>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="brick-tip" id="brickTip"></div>
+
+<div class="panel-mask" id="detailMask" hidden>
+  <div class="panel-box detail-box">
+    <div class="panel-head">
+      <div><b id="dtTitle">--</b><span id="dtSub">回测详情</span></div>
+      <button class="panel-close" id="dtClose" aria-label="关闭">×</button>
+    </div>
+    <div class="panel-body">
+      <div class="th-kpis" id="dtKpis">
+        <div><b id="dtRet">--</b><span>累计收益</span></div>
+        <div><b id="dtWin">--</b><span>胜率</span></div>
+        <div><b id="dtDD">--</b><span>最大回撤</span></div>
+        <div><b id="dtTrade">--</b><span>交易次数</span></div>
+      </div>
+      <div id="dtChart" class="dt-chart"><div class="k-load">K线载入中…</div></div>
+      <div class="dt-params" id="dtParams"></div>
+      <button class="dt-tune" id="dtTune">⚙ 用这组参数继续调参</button>
+      <p class="dt-hint">红涨绿跌 · 金色 B = 买入，青色 S = 卖出；可滚轮缩放、拖动查看</p>
+      <div class="dt-list" id="dtList"></div>
+    </div>
+  </div>
+</div>
+
+<script src="assets/echarts.min.js"></script>
+<script src="assets/gate.js"></script>
+<script src="assets/bricks.js"></script>
+</body>
+</html>
