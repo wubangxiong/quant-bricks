@@ -102,6 +102,7 @@
 .brick-tip .bt-row{display:flex;justify-content:space-between;gap:10px;font-size:9px;color:var(--dim);margin-top:3px}
 .brick-tip .bt-row b{font-family:var(--num);color:var(--text)}
 .brick-tip .bt-row b.up{color:var(--up)}.brick-tip .bt-row b.dn{color:var(--down)}
+.brick-tip .bt-why{color:var(--gold);opacity:.85;margin-top:2px}
 .th-kpis b.up{color:var(--up)}.th-kpis b.dn{color:var(--down)}
 .th-events .ev{flex:none;display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:9px;
   font-size:8.5px;color:var(--text2);border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.02);white-space:nowrap}
@@ -279,13 +280,13 @@ body{overflow:hidden}
   <section class="zone-strat">
     <div class="strat-scroll">
     <section class="gen-deck" id="genDeck">
-      <div class="gd-head"><b>策略生成台</b><span id="bkNote">默认 30 个 · 可自定义 5–120</span></div>
+      <div class="gd-head"><b>AI 策略生成台</b><span id="bkNote">DeepSeek 生成 · 本地回测 · 默认 30 个</span></div>
       <div class="gd-main">
         <span class="bk-lab">标的</span>
         <input class="bk-inp" id="bkCode" value="600519" maxlength="6" inputmode="numeric" aria-label="股票代码">
         <span class="bk-lab">数量</span>
         <input class="bk-inp" id="bkCount" value="30" maxlength="3" inputmode="numeric" aria-label="生成数量">
-        <button class="bk-gen" id="bkGen">⚡ 一键生成积木</button>
+        <button class="bk-gen" id="bkGen">⚡ AI 批量生成</button>
         <button class="gd-opt" id="ppToggle">⚙ 参数设定</button>
       </div>
 
