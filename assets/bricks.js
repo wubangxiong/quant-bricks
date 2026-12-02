@@ -791,10 +791,10 @@
     var dir = m.totRet >= 0 ? 'up' : 'dn';
     return '<button class="fz-card ' + c + ' ' + dir + '" data-i="' + i +
       '" style="--h:' + hueOf(m) + ';animation-delay:' + (i % 12) * 30 + 'ms">' +
-      '<div class="fz-top"><i>' + m.grade + '</i><b>#' + m.id + ' ' + esc(m.zh) + '</b>' +
+      '<div class="fz-top"><i>' + m.grade + '</i><b>#' + m.id + ' ' + esc(m.aiName || m.zh) + '</b>' +
       '<em class="' + dir + '">' + pct(m.totRet) + '</em></div>' +
       '<div class="fz-p">' + esc(m.label) + '</div>' +
-      '<div class="fz-foot"><span>胜率 ' + m.win.toFixed(0) + '%</span><em>' + m.trades.length + ' 笔</em></div>' +
+      '<div class="fz-foot"><span>' + (m.src === 'ai' ? 'AI · ' : '') + '胜率 ' + m.win.toFixed(0) + '%</span><em>' + m.trades.length + ' 笔</em></div>' +
       '</button>';
   }
 
@@ -840,8 +840,9 @@
     if (!m) return;
     var tip = $('brickTip');
     tip.innerHTML =
-      '<h4><i>#' + m.id + '</i>' + esc(m.zh) + ' · ' + m.grade + ' 级</h4>' +
+      '<h4><i>#' + m.id + '</i>' + esc(m.aiName || m.zh) + ' · ' + m.grade + ' 级</h4>' +
       '<p>' + esc(m.label) + ' · 止损 ' + m.sl + '% 止盈 ' + m.tp + '%</p>' +
+      (m.why ? '<p class="bt-why">AI：' + esc(m.why) + '</p>' : '') +
       '<div class="bt-row"><span>累计收益</span><b class="' + (m.totRet >= 0 ? 'up' : 'dn') + '">' + pct(m.totRet) + '</b></div>' +
       '<div class="bt-row"><span>胜率 / 回撤</span><b>' + m.win.toFixed(0) + '% / -' + m.dd.toFixed(1) + '%</b></div>' +
       '<div class="bt-row"><span>交易次数</span><b>' + m.trades.length + ' 笔</b></div>' +
@@ -928,8 +929,9 @@
   function openDetail(i) {
     var m = S.list[i];
     if (!m || !S.bars.length) return;
-    $('dtTitle').textContent = '#' + m.id + ' ' + m.zh;
-    $('dtSub').textContent = m.grade + ' 级 · ' + m.label + ' · 止损 ' + m.sl + '% / 止盈 ' + m.tp + '%';
+    $('dtTitle').textContent = '#' + m.id + ' ' + (m.aiName || m.zh);
+    $('dtSub').textContent = m.grade + ' 级 · ' + m.label + ' · 止损 ' + m.sl + '% / 止盈 ' + m.tp + '%' +
+      (m.src === 'ai' ? ' · DeepSeek 生成' : '');
     var r = $('dtRet'), w = $('dtWin'), d = $('dtDD'), t = $('dtTrade');
     r.textContent = pct(m.totRet);
     r.className = m.totRet >= 0 ? 'up' : 'dn';
@@ -945,7 +947,8 @@
       '<span>类型 ' + esc(m.grp) + '</span>' +
       '<span>参数 ' + esc(m.label) + '</span>' +
       '<span>止损 ' + m.sl + '%</span>' +
-      '<span>止盈 ' + m.tp + '%</span>';
+      '<span>止盈 ' + m.tp + '%</span>' +
+      (m.src === 'ai' ? '<span>来源 DeepSeek</span><span>AI 逻辑 ' + esc(m.why || '—') + '</span>' : '');
     $('dtList').innerHTML = m.trades.slice().reverse().map(function (tr) {
       return '<div class="dt-row">' +
         '<b>买</b>' + S.bars[tr.inI].date + ' ' + tr.inPx.toFixed(2) +
@@ -988,10 +991,11 @@
     m.trades.forEach(function (t) { best = Math.max(best, t.pnl); worst = Math.min(worst, t.pnl); });
     var verdict = m.grade === 'S' ? '池中少数派，收益与回撤的平衡最好。' :
       m.grade === 'A' ? '表现稳健，可作为候选观察。' : '波动偏大或收益不足，仅作娱乐参考。';
-    $('thNarrText').innerHTML = '<b>#' + m.id + ' ' + esc(m.zh) + '</b>（' + esc(m.label) + '）在 ' +
+    $('thNarrText').innerHTML = '<b>#' + m.id + ' ' + esc(m.aiName || m.zh) + '</b>（' + esc(m.label) + '）在 ' +
       S.bars.length + ' 根日线上交易 <b>' + m.trades.length + '</b> 次，胜率 <b>' + m.win.toFixed(0) +
       '%</b>，累计 <b>' + pct(m.totRet) + '</b>，最大回撤 -' + m.dd.toFixed(1) + '%。平均持仓 ' +
-      avgDays.toFixed(1) + ' 根，单笔最佳 ' + pct(best) + '，最差 ' + pct(worst) + '。' + verdict;
+      avgDays.toFixed(1) + ' 根，单笔最佳 ' + pct(best) + '，最差 ' + pct(worst) + '。' +
+      (m.why ? 'AI 逻辑：' + esc(m.why) + '。' : '') + verdict;
     $('thNarrText').classList.remove('in');
     void $('thNarrText').offsetWidth;
     $('thNarrText').classList.add('in');
@@ -1021,9 +1025,9 @@
     $('oppDelta').className = m.totRet >= 0 ? 'up' : 'down';
     $('oppTemp').textContent = pct(m.totRet);
     $('oppTemp').className = m.totRet >= 0 ? 'up' : 'down';
-    $('oppMain').textContent = m.zh;
+    $('oppMain').textContent = m.aiName || m.zh;
     $('oppAt').textContent = '#' + m.id;
-    $('oppVerdict').innerHTML = '<b>#' + m.id + ' ' + esc(m.zh) + '</b> 等级 ' + m.grade +
+    $('oppVerdict').innerHTML = '<b>#' + m.id + ' ' + esc(m.aiName || m.zh) + '</b> 等级 ' + m.grade +
       '，收益/回撤比 ' + (m.dd > 0 ? (m.totRet / m.dd).toFixed(1) : '—') +
       '，' + (m.grade === 'S' ? '值得优先观察。' : m.grade === 'A' ? '可继续跟踪。' : '仅作参考。');
 
@@ -1033,7 +1037,7 @@
     var top = S.list.slice(0, S.revealed).sort(function (a, b) { return b.score - a.score; }).slice(0, 5);
     $('oppRanks').innerHTML = top.map(function (x, k) {
       return '<div class="rk" data-i="' + (x.id - 1) + '"><i>' + (k + 1) + '</i><span>#' + x.id + ' ' +
-        esc(x.zh) + '</span><b class="' + (x.totRet >= 0 ? 'up' : 'dn') + '">' + pct(x.totRet) + '</b></div>';
+        esc(x.aiName || x.zh) + '</span><b class="' + (x.totRet >= 0 ? 'up' : 'dn') + '">' + pct(x.totRet) + '</b></div>';
     }).join('');
   }
 
@@ -1171,6 +1175,120 @@
     if (S.chart) S.chart.clear();
   }
 
+  /* ---------- DeepSeek 策略生成 ---------- */
+  var AI_MODEL = 'deepseek-chat';
+  var AI_CAP = 40;
+
+  function dsKey() {
+    try { return (localStorage.getItem('quant_bricks_ds_key') || '').trim(); } catch (e) { return ''; }
+  }
+
+  /* 行情特征，喂给模型做决策依据 */
+  function marketCtx() {
+    var bars = S.bars, n = bars.length, closes = bars.map(function (b) { return b.close; });
+    var sum = 0, i;
+    for (i = 0; i < n; i++) sum += closes[i];
+    var rets = [];
+    for (i = 1; i < n; i++) rets.push(closes[i] / closes[i - 1] - 1);
+    var ar = 0;
+    for (i = 0; i < rets.length; i++) ar += rets[i];
+    ar /= rets.length;
+    var vr = 0;
+    for (i = 0; i < rets.length; i++) vr += Math.pow(rets[i] - ar, 2);
+    return {
+      n: n, avg: sum / n, hi: Math.max.apply(null, closes), lo: Math.min.apply(null, closes),
+      ar: ar * 100, vol: Math.sqrt(vr / rets.length) * 100, last: closes[n - 1]
+    };
+  }
+
+  function tplCatalog() {
+    return TEMPLATES.map(function (t) {
+      var ps = t.prm.map(function (p) { return p.k + ' ' + p.min + '-' + p.max + ' 步' + p.step; }).join('，');
+      return '- ' + t.id + ' ' + t.zh + '：' + (ps || '无参数');
+    }).join('\n');
+  }
+
+  function aiPrompt(n, ctx) {
+    return '你是A股量化策略分析师。基于下面的行情，从给定模板库中生成 ' + n + ' 个有差异的日线交易策略。\n' +
+      '标的：' + (S.name || S.code) + '（' + S.code + '），回测区间 ' + S.bars[0].date + ' ~ ' +
+      S.bars[S.bars.length - 1].date + '，共 ' + ctx.n + ' 根日线。\n' +
+      '行情特征：均价 ' + ctx.avg.toFixed(2) + '，区间 [' + ctx.lo.toFixed(2) + ',' + ctx.hi.toFixed(2) +
+      ']，日均波动 ' + ctx.vol.toFixed(2) + '%，日均收益 ' + ctx.ar.toFixed(3) + '%，最新收盘 ' + ctx.last.toFixed(2) + '。\n\n' +
+      '只能使用以下模板（tpl 必须是这些 id，vals 顺序与范围必须严格遵守）：\n' + tplCatalog() + '\n\n' +
+      '要求：\n' +
+      '1. 风格尽量分散（趋势/反转/突破/动量/量价/摆动都要覆盖），参数不要扎堆重复；\n' +
+      '2. sl 为止损百分比，1~8；tp 为止盈百分比，3~20；\n' +
+      '3. name 为 10 字内中文策略名，why 为 40 字内一句话理由（结合上面的行情特征）；\n' +
+      '4. 只返回纯 JSON 数组，不要 markdown，不要注释，长度 ' + n + '，每项格式：\n' +
+      '{"tpl":"ma","vals":[5,20],"sl":3,"tp":9,"name":"短均线跟随","why":"震荡市里快线先动"}';
+  }
+
+  function aiGenerate(n, ctx) {
+    var key = dsKey();
+    if (!key) {
+      if (window.openKeyGate) window.openKeyGate();
+      return Promise.reject(new Error('未填写 DeepSeek API Key'));
+    }
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 60000);
+    return fetch('https://api.deepseek.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({
+        model: AI_MODEL,
+        messages: [{ role: 'user', content: aiPrompt(n, ctx) }],
+        temperature: 0.9,
+        max_tokens: 8192
+      }),
+      signal: ctl ? ctl.signal : undefined
+    }).then(function (r) {
+      clearTimeout(timer);
+      if (!r.ok) {
+        return r.text().then(function (t) {
+          throw new Error('HTTP ' + r.status + ' ' + String(t).slice(0, 100));
+        });
+      }
+      return r.json();
+    }).then(function (d) {
+      var txt = (((d.choices || [])[0] || {}).message || {}).content || '';
+      var s = txt.replace(/```json/gi, '').replace(/```/g, '');
+      var a = s.indexOf('['), b = s.lastIndexOf(']');
+      if (a < 0 || b <= a) throw new Error('返回内容不是 JSON 数组');
+      var arr = JSON.parse(s.slice(a, b + 1));
+      if (!Array.isArray(arr) || !arr.length) throw new Error('返回数组为空');
+      return arr;
+    });
+  }
+
+  /* 把 AI 返回的一项转成可回测策略（越界参数一律夹紧） */
+  function aiToStrategy(o, id) {
+    if (!o || typeof o !== 'object') return null;
+    var tpl = null, i;
+    for (i = 0; i < TEMPLATES.length; i++) if (TEMPLATES[i].id === o.tpl) tpl = TEMPLATES[i];
+    if (!tpl) return null;
+    var vals = [];
+    for (i = 0; i < tpl.prm.length; i++) {
+      var p = tpl.prm[i];
+      var raw = o.vals && o.vals.length ? parseFloat(o.vals[i]) : NaN;
+      var v = isFinite(raw) ? raw : pickVal(p);
+      v = clamp(v, p.min, p.max);
+      v = +(Math.round(v / p.step) * p.step).toFixed(p.step < 1 ? 1 : 0);
+      vals.push(v);
+    }
+    var sl = parseFloat(o.sl), tp = parseFloat(o.tp);
+    var m = {
+      id: id, tpl: tpl, zh: tpl.zh, grp: tpl.grp, vals: vals, label: tpl.fmt(vals),
+      sl: round1(clamp(isFinite(sl) ? sl : 3, 0.5, 20)),
+      tp: round1(clamp(isFinite(tp) ? tp : 9, 1, 60)),
+      src: 'ai',
+      aiName: String(o.name || '').replace(/\s+/g, '').slice(0, 14),
+      why: String(o.why || '').replace(/\s+/g, '').slice(0, 48)
+    };
+    m.sig = tpl.calc(S.bars, vals);
+    backtest(m);
+    return m;
+  }
+
   function genBatch() {
     if (!S.bars.length) { toast('行情还没载入好'); return; }
     if (S.busy) return;
@@ -1184,14 +1302,44 @@
     S.cur = -1;
     $('bkGen').disabled = true;
     $('feedZone').classList.add('scanning');
-    $('fzFeedState').textContent = '回测中 0/' + n;
+    $('fzFeedState').textContent = 'AI 生成中…';
     clearAll();
-    pushLog('ai', '批次', '开始批量回测 ' + n + ' 个策略 · ' + S.code);
 
     var seedId = ++S.genToken;
-    var items = [];
-    for (var i = 0; i < n; i++) items.push(makeStrategy(i + 1));
+    var aiN = Math.min(n, AI_CAP);
+    pushLog('ai', 'AI', '请求 DeepSeek 生成 ' + aiN + ' 个策略 · ' + S.code);
+
+    aiGenerate(aiN, marketCtx()).then(function (raw) {
+      if (S.genToken !== seedId) return;
+      var items = [], seen = {};
+      for (var i = 0; i < raw.length && items.length < n; i++) {
+        var m = aiToStrategy(raw[i], items.length + 1);
+        if (!m) continue;
+        var sig = m.tpl.id + '|' + m.vals.join(',');
+        if (seen[sig]) continue;
+        seen[sig] = 1;
+        items.push(m);
+      }
+      var used = items.length;
+      while (items.length < n) items.push(makeStrategy(items.length + 1));
+      pushLog('ok', 'AI', 'DeepSeek 返回 ' + raw.length + ' 条 · 采用 ' + used + ' 条' +
+        (used < n ? ' · 本地补足 ' + (n - used) + ' 条' : ''));
+      revealAll(items, n, used);
+    }).catch(function (err) {
+      if (S.genToken !== seedId) return;
+      pushLog('warn', 'AI', 'DeepSeek 生成失败：' + err.message + ' · 回退本地模板');
+      toast('DeepSeek 生成失败，已回退本地策略');
+      var items = [];
+      for (var i = 0; i < n; i++) items.push(makeStrategy(i + 1));
+      revealAll(items, n, 0);
+    });
+  }
+
+  /* 逐块揭示 + 回测播报 */
+  function revealAll(items, n, aiUsed) {
+    var seedId = S.genToken;
     S.list = items;
+    $('fzFeedState').textContent = '回测中 0/' + n;
 
     var counters = { S: 0, A: 0, B: 0 };
     function tick() {
@@ -1210,10 +1358,10 @@
       $('fzLn' + m.grade).textContent = counters[m.grade] + ' 块';
       S.revealed++;
       $('fzFeedState').textContent = '回测中 ' + S.revealed + '/' + n;
-      pushLog(m.totRet >= 0 ? 'up' : 'dn', '回测', '#' + m.id + ' ' + m.zh + ' · ' +
+      pushLog(m.totRet >= 0 ? 'up' : 'dn', '回测', '#' + m.id + ' ' + (m.aiName || m.zh) + ' · ' +
         pct(m.totRet) + ' · 胜率 ' + m.win.toFixed(0) + '% · ' + m.trades.length + ' 笔');
       if (S.revealed % 3 === 0 || S.revealed === n) {
-        toast('#' + m.id + ' ' + m.zh + ' · ' + pct(m.totRet));
+        toast('#' + m.id + ' ' + (m.aiName || m.zh) + ' · ' + pct(m.totRet));
       }
       if (S.revealed >= n) { finish(); return; }
       S.genTimer = setTimeout(tick, Math.max(24, 130 / S.genSpeed));
@@ -1227,12 +1375,13 @@
       S.busy = false;
       $('bkGen').disabled = false;
       $('feedZone').classList.remove('scanning');
-      $('fzFeedState').textContent = '本地批量回测 · ' + n + ' 块';
+      $('fzFeedState').textContent = (aiUsed > 0 ? 'DeepSeek + 本地回测' : '本地批量回测') + ' · ' + n + ' 块';
       var best = S.list.slice().sort(function (a, b) { return b.score - a.score; })[0];
       var bestIdx = S.list.indexOf(best);
-      pushLog('warn', '批次', '完成 ' + n + ' 块 · 最佳 #' + best.id + ' ' + best.zh + ' ' + pct(best.totRet));
+      pushLog('warn', '批次', '完成 ' + n + ' 块' + (aiUsed > 0 ? '（AI ' + aiUsed + ' 条）' : '') +
+        ' · 最佳 #' + best.id + ' ' + (best.aiName || best.zh) + ' ' + pct(best.totRet));
       select(bestIdx);
-      toast('本批最佳：#' + best.id + ' ' + best.zh + ' ' + pct(best.totRet) + '，评级 ' + best.grade);
+      toast('本批最佳：#' + best.id + ' ' + (best.aiName || best.zh) + ' ' + pct(best.totRet) + '，评级 ' + best.grade);
     }
 
     setTimeout(tick, 60);
